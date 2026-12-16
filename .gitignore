@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.streamlit/secrets.toml
+
+# File tạm của Office
+~$*
+*.tmp
+
+# Tài liệu nội bộ của nhóm (không đưa lên repo công khai)
+Ban cu/
+Phan cong cong viec*
