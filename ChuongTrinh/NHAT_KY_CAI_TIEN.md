@@ -454,6 +454,11 @@ So với test 3 (61,6 / 77,6):
 - Câu hỏi thật vẫn ở mức cũ (test 3: 41,1 / 65,8). Đây vẫn là điểm yếu chính.
 - Hệ thống hơn Ctrl+F **32,3 điểm** top 3.
 
+### Dev sau khi gộp test 3 (6.242 câu, chạy lại 16/12)
+- Tất cả: **71,2% top-1 / 85,6% top-3** (Ctrl+F 33,6 / 50,8). Thấp hơn dev cũ (73,4 / 87,4) vì test 3 có nhiều câu khó và 73 câu hỏi thật.
+- Câu hỏi thật trong dev (130 câu): 44,6 / 68,5. Hỏi kiểu đời thường: 58,2 / 77,7.
+- Hệ số lan truyền: 0 → 71,0 / 85,6; **0,02 → 71,2 / 85,6**; 0,05 → 71,0 / 85,4; 0,1 → 70,8 / 85,2. Vẫn giữ 0,02.
+
 ### Thêm: hiện Khoản được dẫn chiếu
 - Khoản luật hay viết "đối tượng quy định tại khoản 6 và khoản 7 Điều 12". Người đọc phải tự đi tra.
 - Giờ web tự nhận ra chỗ dẫn chiếu (`tra_cuu/dan_chieu.py`) và hiện nút xem nhanh Khoản được nhắc tới, kèm lời giải thích dễ hiểu.

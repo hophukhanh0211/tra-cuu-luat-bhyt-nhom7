@@ -59,14 +59,15 @@ python cong_cu/cham_diem.py test # chấm tập test, ghi du_lieu/ket_qua_test.x
 ```
 
 Đánh giá trung thực theo 3 bộ:
-- **Dev (5.085 câu):** gồm bộ ban đầu, test 1, test 2 (đã xem câu sai nên gộp vào) và 57 câu hỏi thật nửa A. Dùng để sửa hệ thống và chọn hệ số bằng 5-fold.
+- **Dev (6.242 câu):** gồm bộ ban đầu, test 1, test 2, test 3 (đã xem câu sai nên gộp vào) và 57 câu hỏi thật nửa A. Dùng để sửa hệ thống và chọn hệ số bằng 5-fold.
 - **Test 3 (1.157 câu mới, có 73 câu hỏi thật của người dân):** viết trước khi chọn hệ số, chỉ chạy **1 lần**. Tỷ lệ dev : test là 81 : 19.
 - **Test 4 (510 câu mới, có 38 câu hỏi thật mới):** viết sau cải tiến lần 5 (phần Kết luận, mở rộng từ điển), chỉ chạy **1 lần**. Test 3 đã gộp vào dev.
 
 | Bộ câu | Hệ thống top-1 | Hệ thống top-3 | Ctrl+F top-3 |
 |---|---|---|---|
-| Dev | 73,2% | 87,3% | 50,7% |
-| Ước lượng 5-fold trên dev | 73,2% | 87,3% | – |
+| Dev (6.242 câu, sau khi gộp test 3) | 71,2% | 85,6% | 50,8% |
+| Dev cũ (5.085 câu, trước khi gộp test 3) | 73,4% | 87,4% | 50,7% |
+| Ước lượng 5-fold trên dev 5.085 câu | 73,2% | 87,3% | – |
 | **Test 3** | **61,6%** | **77,6%** | 50,8% |
 | Test 3 – riêng câu hỏi thật | 41,1% | 65,8% | 42,5% |
 | **Test 4** | **64,5%** | **82,9%** | 50,6% |

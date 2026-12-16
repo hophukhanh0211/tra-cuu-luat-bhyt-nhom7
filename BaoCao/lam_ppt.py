@@ -794,7 +794,7 @@ ca.reverse_order = True
 ca.tick_labels.font.size = Pt(11)
 ca.tick_labels.font.name = 'Calibri'
 ca.tick_labels.font.color.rgb = rgb(TEXT)
-nguon(s, f'Dev ({D["Số câu"]:,} câu): {S(D[K1])}% / {S(D[K3])}%. 5-fold: 73,2% / 87,3%. '.replace(',', '.', 1)
+nguon(s, f'Dev ({D["Số câu"]:,} câu): {S(D[K1])}% / {S(D[K3])}%. 5-fold (dev 5.085 câu): 73,2% / 87,3%. '.replace(',', '.', 1)
       + 'Ngoài lĩnh vực: đúng khi từ chối. Giới hạn: biến thể sinh từ 49 câu gốc, nên chỉ khoảng 130 câu độc lập.')
 ghi_chu(s, 'Con số chính thức của nhóm là kết quả trên test 4, chạy một lần.'
            ' Test 3 trước đó đạt 77,6% top-3. So với Ctrl+F, hệ thống hơn rõ ở mọi kiểu câu, '
