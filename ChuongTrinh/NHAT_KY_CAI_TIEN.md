@@ -466,6 +466,15 @@ So với test 3 (61,6 / 77,6):
 
 ---
 
+## Cải tiến lần 6 – added by Phúc 'Marshal' Đường
+
+- Thêm `pyproject.toml` nhằm tuân thủ theo PEP518 và bổ sung 1 số thư viện mới
+- Đưa ra kiến trúc mới nhằm cải thiện các khuyết điểm hiện tại. Chi tiết ở README.md
+- Build embedding và test. Ý tưởng: thay vì search bằng regex đơn thuần dễ sai sẽ lấy cả văn bản luật, chunking và embedding, sau đó lưu thành knowledge base (KB); khi tìm dẫn chứng sẽ tìm bằng vector sẽ chính xác hơn là chỉ xài regex. Chi tiết các xử lý này nằm trong thư mục embedding, bao gồm: code xử lý, notebook test, và lưu embeddings hiện tại
+- Tích hợp LLM (chi tiết cách setup để sử dụng xin đọc README.md). Ý tưởng: sau khi user input câu hỏi, đẩy vào model embedding rồi search trong knowledge base, sau đó quăng đoạn văn bản có liên quan đến câu hỏi vào LLM để nó dựa vào đó trả lời. **Lưu ý quan trọng:** do load cả model embedding nên lần đầu tiên chạy streamlit sẽ có thể rất lâu do phải down model từ HF về
+
+---
+
 ## Tóm tắt cho PPT: quá trình cải tiến (vướng mắc → cách xử lý → kết quả)
 
 | # | Vướng mắc | Cách xử lý (kỹ thuật) | Kết quả |
