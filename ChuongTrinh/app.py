@@ -4,10 +4,16 @@ Chạy:  streamlit run app.py
 """
 import html
 import re
+import os
+import pickle
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+
+from dotenv import load_dotenv
+import google.generativeai as genai
+from sentence_transformers import SentenceTransformer
 
 from tra_cuu import tim_kiem_thuong
 from tra_cuu.doc_du_lieu import doc_kho, tach_ds
@@ -24,6 +30,19 @@ from tra_cuu.tra_cuu_quy_dinh import tim_so_dieu, tra_theo_dieu, tra_theo_tu_kho
 from tra_cuu.tra_loi_ngan import tra_loi_ngan
 from tra_cuu.ve_mang import KIEU_KHOP, ve
 from tra_cuu.xu_ly_cau import tach_tu
+from tra_cuu.llm import search_kb, get_kb_article, generate_answer
+
+load_dotenv()
+LLM_TOKEN = os.getenv('LLM_TOKEN')
+LLM_MODEL = os.getenv('LLM_MODEL')
+EMBEDDING_MODEL = os.getenv('EMBEDDING_MODEL')
+KB_PATH = rf"{Path(__file__).resolve().parent}\embedding\data\embeddings_data.pkl"
+with open(KB_PATH, 'rb') as _f:
+    knowledge_base = pickle.load(_f)
+model = SentenceTransformer(EMBEDDING_MODEL)
+
+genai.configure(api_key=LLM_TOKEN)
+llm = genai.GenerativeModel(LLM_MODEL)
 
 GOC = Path(__file__).resolve().parent
 st.set_page_config(page_title='Tra cứu Luật Bảo hiểm y tế', page_icon='⚖️', layout='wide')
@@ -432,13 +451,63 @@ def bang_diem_demo():
 
 
 # ================= 💬 Hỏi đáp =================
-def tra_loi_cau(cau: str, so: int, nc: dict) -> dict:
-    """Trả lời MỘT câu hỏi (2 tab: Câu trả lời / Quy trình xử lý). nc: sự kiện của câu trước (ngữ cảnh).
-    Trả về sự kiện của câu này để câu sau mượn ngữ cảnh."""
-    # 0) Câu gõ bừa, không đọc được
+# ==== Major overhaul by Phúc 'Marshal' Đường:
+# Các đoạn code bên dưới hoàn toàn được xử lý bằng con người, NÓI KHÔNG với code gen tùm lum
+# từ AI (as usual :D). Ý tưởng thuật toán và phương án triển khai có tham khảo và phản biện từ
+# Gemini :D
+# - ý tưởng: viết lại hàm tra_loi_cau này, tận dụng các hàm đã viết một cách tối đa và ưu tiên
+#   chặn các câu hỏi không hợp lệ từ offline (không lạm dụng sử dụng API)
+# - triển khai: sẽ có 2 hàm chính
+#    * phân loại câu hỏi (question_check): mục đích là tận dụng 2 hàm doc_duoc và tra_cuu. Sẽ
+#      trả về 3 trường hợp: GO_BUA - user viết linh tinh (tận dụng doc_duoc), HOP_LE - câu hỏi
+#      có vẻ ổn (tận dụng tra_cuu), và NGOAI_LINH_VUC - hỏi ko đúng domain
+#      Để đảm bảo không bị đánh lừa bởi các từ đồng nghĩa hay câu hỏi kỳ cục mà pass, sau khi
+#      pass 2 hàm trên sẽ đẩy về LLM check 1 lần cuối cùng, khi đó mới trả về tính hợp lệ của
+#      câu hỏi
+#    * trả lời câu hỏi (tra_loi_cau): sau khi pass được bước phân loại, bắn câu hỏi và context
+#      lên cho LLM trả lời
+# - tại sao phải làm như vầy?
+#    + tận dụng lại các hàm đã viết, tránh viết lại toàn bộ và khó kiểm soát (hay nói đúng hơn
+#      là vì giờ mà tháo hết ra sửa thì ko biết tới mùa quýt nào mới xong :D)
+#    + thử khắc phục điểm yếu hiện tại là câu trả lời thiếu tự nhiên, nhưng không được quá lạm
+#      dụng LLM kiểu câu nào cũng đẩy hết cho nó xử lý
+#    + các câu hỏi về pháp lý phải có dẫn chứng và quy định cụ thể cũng như văn phong rõ ràng
+#    => kiến trúc hybrid (xử lý sơ bộ bằng các hàm và phương pháp xử lý văn bản, và câu trả lời
+#       sử dụng LLM có tham chiếu knowledge base) là phương án tối ưu nhất
+def question_check(cau, kho, mang):
     if not doc_duoc(cau, kho.tu_vung) and not tim_so_dieu(cau):
+        return 'GO_BUA'
+    kq = tra_cuu(cau, kho, mang, trong_linh_vuc=True)
+    if ((kq['ngoai_linh_vuc']) | (loai_bao_hiem_khac(cau) is not None)):
+        return 'NGOAI_LINH_VUC'
+    prompt = f"""
+        Phân loại câu hỏi sau vào một trong 3 nhóm:
+        1. 'HOP_LE': Câu hỏi liên quan đến bảo hiểm y tế, sức khỏe, bệnh viện, thủ tục hành chính công.
+        2. 'NGOAI_LINH_VUC': Câu hỏi về thời tiết, bóng đá, nấu ăn, bảo hiểm xe máy...
+        3. 'GO_BUA': Ký tự vô nghĩa, nhảm nhí.
+
+        Câu hỏi: "{cau}"
+        Chỉ trả về 1 từ duy nhất là tên nhóm.
+        """
+    try:
+        response = llm.generate_content(prompt)
+        res_text = response.text.strip().upper()
+        if 'HOP_LE' in res_text: return 'HOP_LE'
+        if 'GO_BUA' in res_text: return 'GO_BUA'
+        return 'NGOAI_LINH_VUC'
+    except:
+        return 'HOP_LE' # ko bắn API được hoặc lỗi thì cho đi tiếp luôn
+
+
+def tra_loi_cau(cau: str, so: int, nc: dict) -> dict:
+    # check valid câu hỏi
+    _check = question_check(cau, kho, mang)
+    if (_check == 'GO_BUA'):
         tu_choi_lich_su('khong_doc_duoc', cau, so=so)
         return {}
+    elif (_check == 'NGOAI_LINH_VUC'):
+        tu_choi_lich_su('ngoai_linh_vuc', cau, loai_bao_hiem_khac(cau), so=so)
+        return{}
 
     # 1) Ngữ cảnh: câu hỏi tiếp theo mượn đối tượng của câu trước
     sk_cau = rut_su_kien(cau, kho)
@@ -459,11 +528,6 @@ def tra_loi_cau(cau: str, so: int, nc: dict) -> dict:
     # câu hỏi tiếp theo (đã mượn ngữ cảnh) thừa hưởng lĩnh vực BHYT của câu trước, trừ khi hỏi bảo hiểm khác
     kq = tra_cuu(cau_tra, kho, mang, he_so_lan=he_so, so_ket_qua=so_kq,
                  trong_linh_vuc=bool(muon) and not loai_bao_hiem_khac(cau))
-
-    # 2) Ngoài lĩnh vực -> từ chối lịch sự
-    if kq['ngoai_linh_vuc']:
-        tu_choi_lich_su('ngoai_linh_vuc', cau, loai_bao_hiem_khac(cau), so=so)
-        return {}
 
     # 3) Câu mơ hồ -> hỏi lại
     hai = mo_ho(kq, kho)
@@ -500,41 +564,40 @@ def tra_loi_cau(cau: str, so: int, nc: dict) -> dict:
         if not kq['ket_qua']:
             st.warning('Xin lỗi, mình chưa tìm thấy quy định phù hợp 🙏. Bạn thử diễn đạt khác nhé.')
         else:
-            cum = [t['doan'] for t in kq['tu_khoa']] + [t['cach_viet'] for t in kq['tu_khoa']]
-            st.markdown('#### 📜 3 quy định liên quan nhất')
-            for i, r in enumerate(kq['ket_qua']):
-                hien_khoan(r['ma'], cum, mo=False, tieu_de=f'{i + 1}. {ten_khoan(r["ma"])} – {kho.van_ban[r["ma"]]["ten_dieu"]}')
             suy = None
             if muc_tieu:
                 with st.container(border=True):
                     kq_lui = phong_van(cau, muc_tieu, biet, so_tien, gon=True)
                 if kq_lui['trang_thai'] != 'khong_ket_luan':
                     suy = (MUC_TIEU[muc_tieu], kq_lui['biet'].get(muc_tieu) if kq_lui['trang_thai'] == 'xong' else None)
-                    if suy[1] and kq_lui.get('tien'):          # có số tiền cụ thể -> đưa vào câu trả lời
-                        t = kq_lui['tien']
-                        suy = (suy[0], ' '.join(x.rstrip('.') + '.' for x in t) + f' Theo Luật: {suy[1]}')
-            tl = tra_loi_ngan(cau_tra, kho)
-            # chỉ dùng câu trả lời mẫu khi nó cùng căn cứ với Khoản dùng để kết luận
-            kl_ma = khoan_ket_luan(kq) or nhom[0]
-            if tl and not trung(kl_ma, [str(c) for c in tl['can_cu']]):
-                tl = None
-            kl = ket_luan(kq, kho, tl, suy)
-            st.markdown('#### ✅ Kết luận')
-            if kl['can_cu'] is None:
-                st.warning(kl['tra_loi'])
-            else:
-                noi = [f'**Trả lời:** {kl["tra_loi"]}']
-                # đã suy ra kết quả cụ thể cho người hỏi -> chỉ giữ Khoản chính, bỏ các nhóm đối tượng khác
-                if suy and suy[1]:
-                    kl['giai_thich'] = kl['giai_thich'][:1]
-                for m, c in kl['giai_thich']:
-                    noi.append(f'- {c} *({ten_khoan(m)})*')
-                st.success('\n\n'.join(noi))
-                if kl.get('trich'):                                  # trích nguyên văn cả Khoản
-                    st.markdown('**📖 Luật ghi:**')
-                    for m, nd in kl['trich']:
-                        st.markdown(f'*{ten_khoan(m)} – {kho.van_ban[m]["ten_dieu"]}*\n\n'
-                                    + '\n'.join(f'> {d.strip()}  ' for d in nd.split('\n') if d.strip()))
+
+            with st.chat_message("assistant", avatar="🤖"):
+                with st.spinner("AI đang phân tích luật..."):
+                    res = generate_answer(cau, model, knowledge_base, llm)
+                    st.markdown(f"**Kết luận từ AI:**\n\n{res}")
+
+            st.divider()
+
+            expander = st.expander("Xem các điều khoản căn cứ", expanded=False)
+            with expander:
+                st.markdown('#### 📜 3 quy định liên quan nhất')
+                st.markdown('**📖 Trích nguyên văn Luật:**')
+                lst_luat = search_kb(cau, model, knowledge_base)
+                for _i in lst_luat:
+                    # Lấy chunk info từ vector search
+                    chunk_info = knowledge_base['chunks'][_i]
+                    article_id = chunk_info['article_id']
+
+                    # Lấy thông tin Điều từ knowledge_base['articles']
+                    art_info = knowledge_base['articles'].get(article_id, {})
+                    art_title = art_info.get('title', f'Điều {article_id}')
+                    art_content = art_info.get('content', '')
+
+                    # Hiển thị đẹp mắt trên Streamlit
+                    st.markdown(f"**📌 {art_title}**")
+                    st.caption(f"Khoản khớp: {chunk_info['content']}")
+                    with st.container(border=True):
+                        st.text(art_content)
     with tab_qt:
         quy_trinh(kq, cau, cau_tra, muon, sd, muc_tieu, biet, ss)
     return biet

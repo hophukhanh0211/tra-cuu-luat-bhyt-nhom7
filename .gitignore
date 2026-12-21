@@ -5,6 +5,7 @@ __pycache__/
 venv/
 .env
 .streamlit/secrets.toml
+uv.lock
 
 # File tạm của Office
 ~$*
